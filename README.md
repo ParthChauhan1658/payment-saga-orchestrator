@@ -110,7 +110,7 @@ it alone).
 | Step | Removed | Result |
 |---|---|---|
 | 0 | nothing | as in the table above |
-| 1 | the Redis lock, in `OrderService` | all 9 tests in `ConcurrentOrderTest` failed when measured (before the last two fixes; after them the lock-on tests necessarily still fail, as 50 × `201` is not 1 × `201`, but I did not re-count). See below for what the ungated runs show |
+| 1 | the Redis lock, in `OrderService` | all 9 tests in `ConcurrentOrderTest` fail, re-measured on the final code (3 runs, 9 of 9 each time). 8 fail on the behaviour: 50 × `201` came back where exactly one was expected. The ninth, the lock-off ablation, fails only on its check that the lock was consulted; its behavioural assertions pass, as they do with the lock off by design. |
 | 2 | and the services' per-call idempotency on `authorize`, with the lock off | 3 runs of the lock-off test. For one order, the wallet service held **50** authorization rows (should be 1). The wallet account held 100,000 and each step takes 20,000, so only 5 holds succeeded; of those, 4 were left outstanding (80,000) and 1 was voided or captured. The card service ended with 2 or 3 outstanding holds. In all three runs the order's status in the database was `COMPENSATED`. |
 
 **Step 1, ungated, before and after a fix.** With the lock removed and nothing holding the runs together,
@@ -128,7 +128,11 @@ of this order is further along, so this run adopts the step (recorded as `STEP_A
 `observed_status: CAPTURED`) and carries on, and its own captures replay. An answer of `VOIDED` means another
 run is compensating, so this run stands down (`CONCURRENT_RUN_DETECTED`, then `409`) and does not
 compensate a second time. The same reading applies when the answer comes from the lost-reply lookup.
-After the fixes the same measurement (lock removed, ungated, 3 runs of the class = 15 runs of 50) gave **50 ×
+The fixes did not change how many tests fail without the lock (9 of 9 before and after), but they changed how they
+fail. Before, the lock-on tests failed with a mix of `201`s, `500`s and `503`s; now every request succeeds, and the
+tests fail because the saga ran 50 times (50 × `201`, not 1). So the lock's job today is no longer to prevent
+crashes and corrupted records, which the system now survives by itself, but to make the saga run once. I expected
+the count to fall and it did not, because the tests assert exactly that. After the fixes the same measurement (lock removed, ungated, 3 runs of the class = 15 runs of 50) gave **50 ×
 `201` every time: no `500`s**. All 18 orders left by those runs and the 3 gated ablations were `CAPTURED`
 with both steps `CAPTURED`, none with an `ORDER_FAILED` event, and each service held one `CAPTURED`
 authorization per order. In 13 of those 18 orders at least one run adopted an already-captured step (348
