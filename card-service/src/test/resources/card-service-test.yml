@@ -1,0 +1,6 @@
+# Overrides only what differs from the main application.yml.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${SAGA_DB_PORT:5434}/saga_test?currentSchema=card
+    hikari:
+      minimum-idle: 1

@@ -1,0 +1,36 @@
+name: payment-saga-orchestrator
+
+# Host ports differ from payment-ledger-api (5433/6380), so both stacks can run at once.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: saga
+      POSTGRES_USER: saga
+      POSTGRES_PASSWORD: saga   # local development only
+    ports:
+      - "127.0.0.1:${SAGA_DB_PORT:-5434}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Runs only when the volume is first created.
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h forces TCP, so this stays unhealthy until the init scripts have finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U saga -d saga_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Distributed lock on order_id (used by orchestrator-service from build step 4).
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${SAGA_REDIS_PORT:-6381}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

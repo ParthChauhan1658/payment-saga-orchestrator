@@ -1,0 +1,21 @@
+server:
+  port: ${WALLET_SERVICE_PORT:8091}
+
+spring:
+  application:
+    name: wallet-service
+  datasource:
+    # One database for all three services; each owns a schema.
+    url: jdbc:postgresql://localhost:${SAGA_DB_PORT:5434}/saga?currentSchema=wallet
+    username: saga
+    password: saga
+  flyway:
+    schemas: wallet
+    locations: classpath:db/wallet
+  jackson:
+    # Money must arrive exactly as written: no 500.5 -> 500 and no "500" -> 500.
+    deserialization:
+      accept-float-as-int: false
+      fail-on-trailing-tokens: true
+    mapper:
+      allow-coercion-of-scalars: false

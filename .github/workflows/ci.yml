@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Same images, credentials and host ports as docker-compose.yml, so the build needs no CI-only settings.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: saga
+          POSTGRES_USER: saga
+          POSTGRES_PASSWORD: saga
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U saga -d saga"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6381:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Service containers start before the checkout, so they cannot mount the init script.
+      - name: Create the test database
+        run: psql -v ON_ERROR_STOP=1 -h localhost -p 5434 -U saga -d saga -f docker/postgres-init/01-create-test-db.sql
+        env:
+          PGPASSWORD: saga
+
+      # Runs all three modules. orchestrator-service's tests start the real wallet and card services in-process.
+      - name: Build and test
+        run: ./mvnw -B verify
+
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: "**/target/surefire-reports/"

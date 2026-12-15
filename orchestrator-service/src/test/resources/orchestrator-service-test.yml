@@ -1,0 +1,6 @@
+# Overrides only what differs from orchestrator-service.yml. Service URLs are set by the tests.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${SAGA_DB_PORT:5434}/saga_test?currentSchema=orchestrator
+    hikari:
+      minimum-idle: 1
